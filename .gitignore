@@ -1,0 +1,7 @@
+data/raw/flux/*
+!data/raw/flux/README.md
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+preprocess.log
