@@ -92,9 +92,6 @@ These steps need no download. Rebuilding the footprint needs the AmeriFlux files
 | Flux, meteorology and MODIS data | external, listed above |
 | Window comparison, year-to-year tests, code and figures | this project |
 
-The December 2026 revision (window completeness, robustness checks, tests and documentation) was made
-with the help of an AI assistant (Claude, Anthropic).
-
 ## References and licence
 
 Full list and acknowledgements: [`docs/references.md`](docs/references.md). Code: MIT. The tables in
