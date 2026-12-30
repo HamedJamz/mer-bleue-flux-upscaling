@@ -66,6 +66,32 @@ def loyo(X, y):
     return pred
 
 
+def boot_delta_r(x1, x2, y, n=N_BOOT):
+    """r(x1, y) - r(x2, y) with its 95 % interval; both use the same resampled years."""
+    rng = np.random.default_rng(1)
+    x1, x2, y = (np.asarray(v, float) for v in (x1, x2, y))
+    idx = rng.integers(0, len(y), size=(n, len(y)))
+
+    def r(x):
+        a = x[idx] - x[idx].mean(1, keepdims=True)
+        b = y[idx] - y[idx].mean(1, keepdims=True)
+        return (a * b).sum(1) / np.sqrt((a ** 2).sum(1) * (b ** 2).sum(1))
+
+    lo, hi = np.percentile(r(x1) - r(x2), [2.5, 97.5])
+    return {"delta_r": float(np.corrcoef(x1, y)[0, 1] - np.corrcoef(x2, y)[0, 1]), "ci": [float(lo), float(hi)]}
+
+
+def block_cv_rmse(x, y, length):
+    """RMSE when blocks of `length` consecutive years are left out (length 1 = loyo)."""
+    X = np.ones((len(y), 1)) if x is None else np.column_stack([np.ones(len(y)), x])
+    pred = np.empty(len(y))
+    for start in range(0, len(y), length):
+        test = np.zeros(len(y), dtype=bool)
+        test[start:start + length] = True
+        pred[test] = X[test] @ np.linalg.lstsq(X[~test], y[~test], rcond=None)[0]
+    return float(np.sqrt(np.mean((pred - y) ** 2)))
+
+
 def skill(pred, obs, dry):
     e = pred - obs
     return {
@@ -210,16 +236,35 @@ def main():
         f"{label} | {k}": skill(loyo(yr[[f"{c}|{k}" for c in cols]].values, y_gs), y_gs, dry)
         for k in names for label, cols in (("EVI", ["EVI"]), ("EVI + NDMI7", ["EVI", "NDMI7"]))}
 
+    # ---------------- 5. how robust are the comparisons?
+    evi_fp = yr["EVI|footprint"].values
+    summary["window_coverage"] = dict(zip(gz["coverage_names"].tolist(), gz["coverage"].tolist()))
+    summary["r_footprint_minus_window"] = {
+        k: boot_delta_r(evi_fp, yr[f"EVI|{k}"].values, y_nee) for k in names if k != "footprint"}
+    summary["block_cv_rmse"] = {
+        f"{length}-year blocks": {"mean only": block_cv_rmse(None, y_nee, length),
+                                  **{k: block_cv_rmse(yr[f"EVI|{k}"].values, y_nee, length) for k in names}}
+        for length in (1, 3, 7)}
+    rank = ann["WTD_jja"].rank(method="first").values
+    err = {"mean only": loyo(None, y_nee) - y_nee, "EVI": preds["EVI | footprint"] - y_nee,
+           "NDMI7": preds["NDMI7 | footprint"] - y_nee}
+    summary["dry_year_bias_by_number_of_dry_years"] = {
+        str(n): {k: float(e[rank <= n].mean()) for k, e in err.items()} for n in range(5, 11)}
+    diff = (err["NDMI7"] - err["EVI"])[dry]
+    pick = np.random.default_rng(2).integers(0, len(diff), size=(N_BOOT, len(diff)))
+    summary["dry_year_bias_NDMI7_minus_EVI"] = {
+        "difference": float(diff.mean()), "ci": [float(v) for v in np.percentile(diff[pick].mean(1), [2.5, 97.5])]}
+
     table = pd.DataFrame({"NEE_obs": y_nee, "WTD_jja": ann["WTD_jja"].values, "dry": dry,
                           **{f"pred {k}": v for k, v in preds.items()}}, index=ann.index)
     table.round(2).to_csv(os.path.join(RES, "annual_NEE_predictions.csv"))
     pd.concat([ann, yr[[c for c in yr.columns if "|" in c]]], axis=1).round(4).to_csv(
         os.path.join(RES, "annual_table.csv"))
 
-    # ---------------- 5. figures
+    # ---------------- 6. figures
     plots.fig_tower_record(annual.loc[1999:2020], STEP_YEAR, summary, os.path.join(FIG, "fig1_tower_record.png"))
     plots.fig_footprint(fpz, gz, grid, lc_grid, weights, summary, os.path.join(FIG, "fig2_footprint_and_windows.png"))
-    plots.fig_scale(scale, names, os.path.join(FIG, "fig3_scale_effect.png"))
+    plots.fig_scale(scale, names, summary["window_coverage"], os.path.join(FIG, "fig3_scale_effect.png"))
     plots.fig_loyo(table, summary, os.path.join(FIG, "fig4_annual_NEE_from_MODIS.png"))
     plots.fig_water_table(ann, yr, gs, summary, os.path.join(FIG, "fig5_water_table_vs_STR.png"))
 
@@ -250,6 +295,18 @@ def print_summary(s, names):
     for k, v in s["loyo_annual_NEE"].items():
         r = float("nan") if v["r"] is None else v["r"]
         print(f"  {k:36s} {v['rmse']:5.1f} {r:6.2f} {v['bias_dry']:6.1f}")
+    print("Share of each disc inside the MODIS subset:", {k: round(v, 3) for k, v in s["window_coverage"].items()})
+    print("r(footprint) - r(window), annual NEE vs EVI [95 % interval]:")
+    for k, v in s["r_footprint_minus_window"].items():
+        print(f"  {k:24s} {v['delta_r']:6.2f}  [{v['ci'][0]:.2f}, {v['ci'][1]:.2f}]")
+    print("RMSE with blocks of years left out:")
+    for k, v in s["block_cv_rmse"].items():
+        print(f"  {k:16s}", {w: round(e, 1) for w, e in v.items()})
+    print("Dry-year bias by number of dry years:")
+    for k, v in s["dry_year_bias_by_number_of_dry_years"].items():
+        print(f"  {k:3s}", {w: round(e, 1) for w, e in v.items()})
+    d = s["dry_year_bias_NDMI7_minus_EVI"]
+    print(f"NDMI7 minus EVI, 7 dry years: {d['difference']:.1f} [{d['ci'][0]:.1f}, {d['ci'][1]:.1f}]")
 
 
 if __name__ == "__main__":
