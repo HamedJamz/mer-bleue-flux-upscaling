@@ -30,6 +30,12 @@ plt.rcParams.update({
 })
 
 
+def window_label(name, coverage):
+    """Window name, with the covered share if the MODIS subset cuts the window."""
+    c = coverage.get(name, 1.0)
+    return name if c > 0.999 else f"{name} ({c:.0%} covered)"
+
+
 def _label(ax, s):
     ax.set_title(f"({s}) " + ax.get_title())
 
@@ -129,7 +135,7 @@ def fig_footprint(fpz, gz, grid, lc_grid, weights, summary, path):
     e250, n250 = gz["east"], gz["north"]
     bog = weights["bog-like land cover"] > 0
     ax.contour(e250, n250, bog.astype(float), levels=[0.5], colors=[INK], linewidths=1.0, linestyles="--")
-    for r in (1000, 2000, 5000):
+    for r in (1000, 2000, 3000, 5000):
         ax.add_patch(Circle((0, 0), r, fill=False, color=INK, lw=1.0))
         ax.text(r * 0.72, r * 0.72, f"{r // 1000} km", fontsize=8, color=INK)
     ax.plot(0, 0, marker="^", color=INK, ms=7)
@@ -138,7 +144,7 @@ def fig_footprint(fpz, gz, grid, lc_grid, weights, summary, path):
     ax.set_aspect("equal")
     ax.set_xlabel("east of tower (m)")
     ax.set_ylabel("north of tower (m)")
-    ax.set_title("MCD12Q1 land cover (most frequent class 2001-2020)\nand the windows compared; dashed = bog-like mask")
+    ax.set_title("MCD12Q1 land cover (most frequent class 2001-2020)\nand the windows compared; dashed = bog-like mask; white = outside the subset")
     handles = [Patch(color=c, alpha=0.55, label=g) for g, c in zip(LC_GROUPS, LC_COLOURS)]
     ax.legend(handles=handles, frameon=True, framealpha=0.9, fontsize=7.5, loc="lower left")
     _label(ax, "b")
@@ -147,7 +153,7 @@ def fig_footprint(fpz, gz, grid, lc_grid, weights, summary, path):
     plt.close(fig)
 
 
-def fig_scale(scale, names, path):
+def fig_scale(scale, names, coverage, path):
     keys = list(names)
     fig, axs = plt.subplots(1, 3, figsize=(12, 3.4), sharey=True)
     specs = [("r_16day_GPP_vs_EVIxSW", None, "16-day GPP vs EVI x solar radiation\n(seasonal cycle, May-Sep)"),
@@ -171,7 +177,7 @@ def fig_scale(scale, names, path):
         ax.set_xlabel("Pearson r")
         _label(ax, lab)
     axs[0].set_yticks(ypos)
-    axs[0].set_yticklabels(keys)
+    axs[0].set_yticklabels([window_label(k, coverage) for k in keys])
     fig.text(0.99, -0.02, "Bars in b and c: 95 % bootstrap intervals (years resampled). "
              "Negative r: higher index, more CO$_2$ uptake.", ha="right", fontsize=7.5, color=INK2)
     fig.tight_layout()
@@ -186,7 +192,7 @@ def fig_loyo(table, summary, path):
         ax.axvspan(y - 0.5, y + 0.5, color=LIGHT, alpha=0.6, lw=0)
     ax.plot(yrs, table["NEE_obs"], "-o", color=INK, ms=4, lw=1.6, label="tower (observed)")
     m = summary["loyo_annual_NEE"]
-    for key, c, mk in (("EVI | footprint", BLUE, "s"), ("EVI | 5 km", ORANGE, "D")):
+    for key, c, mk in (("EVI | footprint", BLUE, "s"), ("EVI | 3 km", ORANGE, "D")):
         ax.plot(yrs, table[f"pred {key}"], "-" + mk, color=c, ms=3.5, lw=1.2,
                 label=f"MODIS, {key.split('| ')[1]} (RMSE {m[key]['rmse']:.0f}, r = {m[key]['r']:.2f})")
     ax.set_ylabel("annual NEE (gC m$^{-2}$ yr$^{-1}$)")
@@ -222,7 +228,7 @@ def fig_water_table(ann, yr, gs, summary, path):
     ax.axhline(0, color=INK2, lw=0.8)
     ax.plot(yrs, z(ann["WTD_jja"]), "-o", color=INK, ms=4, lw=1.5, label="water table, June-August (tower)")
     ax.plot(yrs, z(yr["STR|footprint"]), "-s", color=BLUE, ms=3.5, lw=1.2, label="STR, footprint pixels")
-    ax.plot(yrs, z(yr["STR|5 km"]), "-D", color=ORANGE, ms=3, lw=1.0, label="STR, 5 km window")
+    ax.plot(yrs, z(yr["STR|3 km"]), "-D", color=ORANGE, ms=3, lw=1.0, label="STR, 3 km window")
     ax.set_ylabel("standardised anomaly")
     ax.set_title("Year-to-year wetness, tower and satellite")
     ax.legend(frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=3)

@@ -5,7 +5,9 @@ TESViS Global Subsets Tool REST API (https://modis.ornl.gov/data/modis_webservic
   MOD13Q1 v061 (250 m, 16-day): NDVI, EVI, NIR and MIR (band 7) reflectance, pixel reliability
   MCD12Q1 v061 (500 m, yearly): LC_Type1 (IGBP)
 
-A 10 km x 10 km window (5 km each side) for 2000-2020. The API returns at most 10 dates per
+A 10 km x 10 km window (5 km each side, in rows and columns of the sinusoidal grid) for
+2000-2020. On the ground this window is a parallelogram: it covers every pixel centre within
+3.4 km of the tower, but only 80 % of those within 5 km. A complete 5 km disc needs KM = 7. The API returns at most 10 dates per
 request, so the dates are fetched in chunks. Output: the two JSON files read by preprocess.py.
 
 Usage:
@@ -64,4 +66,6 @@ def main(out_dir):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
     main(sys.argv[1])

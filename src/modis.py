@@ -4,7 +4,7 @@ MODIS data around the Mer Bleue tower, from the ORNL DAAC subsetting service
 
 The subsets are 10 km x 10 km windows on the MODIS sinusoidal grid. The sinusoidal grid is
 strongly sheared at this longitude (about -75.5 deg): one pixel step north moves the pixel
-about 0.94 pixel widths to the east on the ground. Distances on the ground are therefore always
+about 0.94 pixel widths to the west on the ground. Distances on the ground are therefore always
 computed from latitude and longitude, never from row and column numbers.
 
 Sinusoidal projection (sphere, R = 6371007.181 m):
@@ -168,6 +168,23 @@ def disc_weights(grid, radius):
     """Equal weights for all pixels whose centre lies within radius [m] of the tower."""
     e, n = grid.centres_local()
     return (np.hypot(e, n) <= radius).astype(float)
+
+
+def disc_coverage(grid, radius):
+    """
+    Share of the pixel centres within radius [m] of the tower that the subset really holds.
+
+    A subset that is square in row and column is a parallelogram on the ground, so it can
+    miss part of a disc even if its half-width equals the radius. The reference count comes
+    from the same grid, padded until it contains the whole disc.
+    """
+    i, j = grid.tower_pixel()
+    if i < 0:
+        raise ValueError("the tower lies outside the subset")
+    pad = int(np.ceil(3 * radius / grid.res)) + 1
+    full = Grid({"xllcorner": grid.x0 - pad * grid.res, "yllcorner": grid.y0 - pad * grid.res,
+                 "cellsize": grid.res, "nrows": grid.nrows + 2 * pad, "ncols": grid.ncols + 2 * pad})
+    return float(disc_weights(grid, radius).sum() / disc_weights(full, radius).sum())
 
 
 def single_pixel_weights(grid):

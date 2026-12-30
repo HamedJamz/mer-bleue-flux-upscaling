@@ -115,6 +115,45 @@ def test_weighted_series_renormalises_missing_pixels():
     assert np.isnan(out[1])
 
 
+# ---------------- completeness of the spatial windows
+
+def test_disc_coverage_of_the_ornl_subset():
+    """The 41 x 41 subset is complete to 3.4 km but misses a fifth of the 5 km disc."""
+    g = modis.Grid(META)
+    for radius in (1000, 2000, 3000, 3400):
+        assert modis.disc_coverage(g, radius) == 1.0
+    assert modis.disc_weights(g, 5000).sum() == 1165
+    assert abs(modis.disc_coverage(g, 5000) - 1165 / 1464) < 1e-9
+
+
+def test_disc_coverage_matches_the_disc_area():
+    """Expected pixel count = disc area / pixel area (the sinusoidal grid is equal-area)."""
+    g = modis.Grid(META)
+    expected = np.pi * 5000 ** 2 / g.res ** 2
+    counted = modis.disc_weights(g, 5000).sum() / modis.disc_coverage(g, 5000)
+    assert abs(counted / expected - 1) < 0.01
+
+
+def test_seven_km_subset_would_hold_the_5_km_disc():
+    half = 30                                          # ORNL kmAboveBelow = kmLeftRight = 7
+    extra = half - 20
+    g = modis.Grid({**META, "xllcorner": float(META["xllcorner"]) - extra * META["cellsize"],
+                    "yllcorner": float(META["yllcorner"]) - extra * META["cellsize"],
+                    "nrows": 2 * half + 1, "ncols": 2 * half + 1})
+    assert modis.disc_coverage(g, 5000) == 1.0
+
+
+def test_stored_windows_match_the_code():
+    """modis_grids.npz in the repository was built with the current window definitions."""
+    z = np.load(os.path.join(os.path.dirname(__file__), "..", "data", "processed", "modis_grids.npz"))
+    g = modis.Grid(META)
+    w = dict(zip(z["window_names"].tolist(), z["window_weights"]))
+    for name, radius in (("1 km", 1000), ("2 km", 2000), ("3 km", 3000), ("5 km", 5000)):
+        assert np.array_equal(w[name], modis.disc_weights(g, radius))
+    cov = dict(zip(z["coverage_names"].tolist(), z["coverage"]))
+    assert cov["3 km"] == 1.0 and cov["5 km"] < 0.8
+
+
 # ---------------- flux helpers
 
 def test_composite_means():

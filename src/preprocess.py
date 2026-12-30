@@ -10,6 +10,10 @@ Outputs (data/processed/):
 
 Usage:
   python src/preprocess.py RAW_FLUX_DIR RAW_MODIS_DIR OUT_DIR
+  python src/preprocess.py --windows-only RAW_MODIS_DIR OUT_DIR
+
+The second form rebuilds only modis_grids.npz from the MODIS files and the footprint
+climatology in OUT_DIR. Both are in the repository, so it needs no AmeriFlux download.
 """
 
 import os
@@ -77,7 +81,14 @@ def main(raw_flux, raw_modis, out):
                         years=np.array(list(FP_YEARS)), n_halfhours=n_years,
                         zm=ZM, h=BLH, res=FP_RES)
 
-    # ---- MODIS geometry and spatial windows
+    build_windows(raw_modis, out)
+
+
+def build_windows(raw_modis, out):
+    """MODIS geometry, land cover and the pixel weights of every spatial window."""
+    fpz = np.load(os.path.join(out, "footprint_climatology.npz"))
+    east, north, clim_all, clim_years = fpz["east"], fpz["north"], fpz["f_all"], fpz["f_year"]
+
     lc_years, lc, lc_grid = modis.read_landcover(os.path.join(raw_modis, "mer_modis_MCD12Q1__LC_Type1.json"))
     dates, bands, grid = modis.read_mod13q1(os.path.join(raw_modis, "mer_modis_MOD13Q1_pack.json"))
     w_fp = modis.weights_from_points(grid, east, north, clim_all * FP_RES ** 2)
@@ -96,17 +107,23 @@ def main(raw_flux, raw_modis, out):
         "tower pixel": modis.single_pixel_weights(grid),
         "1 km": modis.disc_weights(grid, 1000),
         "2 km": modis.disc_weights(grid, 2000),
+        "3 km": modis.disc_weights(grid, 3000),
         "5 km": modis.disc_weights(grid, 5000),
         "bog-like land cover": w_bog,
     }
+    # The 5 km window (and with it the bog mask, which is cut at 5 km) reaches beyond the
+    # sheared 10 km subset. 3 km is the largest whole-kilometre radius that is complete.
+    coverage = {f"{r // 1000} km": modis.disc_coverage(grid, r) for r in (1000, 2000, 3000, 5000)}
     gx, gy = grid.centres_sin()
     np.savez_compressed(os.path.join(out, "modis_grids.npz"),
                         window_names=np.array(list(windows)), window_weights=np.array(list(windows.values())),
+                        coverage_names=np.array(list(coverage)), coverage=np.array(list(coverage.values())),
                         w_fp_year=w_fp_year, east=e, north=n, sin_x=gx, sin_y=gy,
                         lc_mode=lc_mode, lc_years=lc_years, lc=lc, bog_mask_500m=bog,
                         lc_east=lc_grid.centres_local()[0], lc_north=lc_grid.centres_local()[1])
     print("footprint weight inside the MODIS window:", round(w_fp.sum(), 3))
     print("pixels per window:", {k: int((v > 0).sum()) for k, v in windows.items()})
+    print("share of the disc covered:", {k: round(v, 3) for k, v in coverage.items()})
 
 
 def connected_patch(mask, seed):
@@ -128,4 +145,9 @@ def connected_patch(mask, seed):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    if len(sys.argv) == 4 and sys.argv[1] == "--windows-only":
+        build_windows(*sys.argv[2:])
+    elif len(sys.argv) == 4:
+        main(*sys.argv[1:])
+    else:
+        sys.exit(__doc__)
