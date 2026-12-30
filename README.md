@@ -87,7 +87,7 @@ These steps need no download. Rebuilding the footprint needs the AmeriFlux files
 
 | Component | Origin |
 |---|---|
-| Footprint model | published (Kljun et al. 2015), implemented here from the paper's equations |
+| Footprint model | published (Kljun et al. 2015); implemented in `src/footprint.py` |
 | Moisture index STR | published (Sadeghi et al. 2017; use in peatlands: Burdun et al. 2020) |
 | Flux, meteorology and MODIS data | external, listed above |
 | Window comparison, year-to-year tests, code and figures | this project |

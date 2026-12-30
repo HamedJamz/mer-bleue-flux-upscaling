@@ -173,6 +173,7 @@ def fig_scale(scale, names, coverage, path):
                     ha="left" if v >= 0 else "right", fontsize=8, color=INK)
         ax.axvline(0, color=INK2, lw=0.8)
         ax.set_xlim(-1, 1)
+        ax.set_xticks([-1, -0.5, 0, 0.5, 1])
         ax.set_title(title)
         ax.set_xlabel("Pearson r")
         _label(ax, lab)
