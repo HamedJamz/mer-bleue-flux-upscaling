@@ -1,7 +1,13 @@
 data/raw/flux/*
 !data/raw/flux/README.md
+preprocess.log
+
 __pycache__/
 *.pyc
 .pytest_cache/
+.ipynb_checkpoints/
+.venv/
+*.tmp
+*.bak
 .DS_Store
-preprocess.log
+Thumbs.db
